@@ -1,0 +1,334 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'bijnor10@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidBoardsList(listVal) {
+      return listVal is list && listVal.size() >= 1 && listVal.size() <= 10 && listVal[0] is string && listVal[0].size() <= 40;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredMedium', 'preferredBoard', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredMedium', 'preferredBoard', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.preferredMedium in ['en', 'hi']
+        && data.preferredBoard in ['CBSE', 'NCERT', 'UP_BOARD', 'RBSE', 'MP_BOARD', 'MAHA_BOARD', 'BIHAR_BOARD']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestAttempt(data, userId) {
+      return data.keys().hasAll(['userId', 'quizId', 'quizTitle', 'subjectId', 'testType', 'score', 'totalQuestions', 'percentage', 'timeTakenSec', 'medium', 'board', 'completedAt'])
+        && data.keys().hasOnly(['userId', 'quizId', 'quizTitle', 'subjectId', 'chapterId', 'testType', 'score', 'totalQuestions', 'percentage', 'timeTakenSec', 'medium', 'board', 'completedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.quizId is string && isValidId(data.quizId)
+        && data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 200
+        && data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 64 && data.subjectId.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('chapterId' in data) || (data.chapterId is string && data.chapterId.size() <= 128))
+        && data.testType in ['chapter', 'subject', 'mock']
+        && data.score is int && data.score >= 0 && data.score <= 200
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200
+        && data.score <= data.totalQuestions
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.timeTakenSec is int && data.timeTakenSec >= 0 && data.timeTakenSec <= 14400
+        && data.medium in ['en', 'hi']
+        && data.board is string && data.board.size() >= 1 && data.board.size() <= 40
+        && data.completedAt is timestamp;
+    }
+
+    function isValidChapterProgress(data, userId) {
+      return data.keys().hasAll(['userId', 'subjectId', 'chapterId', 'completed', 'bookmarked', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'subjectId', 'chapterId', 'completed', 'bookmarked', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 64 && data.subjectId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.chapterId is string && isValidId(data.chapterId)
+        && data.completed is bool
+        && data.bookmarked is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCmsSubject(data, subjectId) {
+      return data.keys().hasAll(['id', 'nameEn', 'nameHi', 'accentColor', 'boards', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nameEn', 'nameHi', 'descriptionEn', 'descriptionHi', 'accentColor', 'boards', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == subjectId && data.id.size() <= 64 && isValidId(data.id)
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120
+        && data.nameHi is string && data.nameHi.size() >= 1 && data.nameHi.size() <= 120
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 500))
+        && (!('descriptionHi' in data) || (data.descriptionHi is string && data.descriptionHi.size() <= 500))
+        && data.accentColor in ['blue', 'green', 'orange', 'purple']
+        && isValidBoardsList(data.boards)
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCmsChapter(data, chapterId) {
+      return data.keys().hasAll(['id', 'subjectId', 'chapterNumber', 'titleEn', 'titleHi', 'summaryEn', 'summaryHi', 'boards', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'subjectId', 'chapterNumber', 'titleEn', 'titleHi', 'summaryEn', 'summaryHi',
+          'boards', 'pdfNoteUrl', 'pdfNoteTitle', 'diagramUrl', 'diagramCaptionEn', 'diagramCaptionHi',
+          'sampleQuestionEn', 'sampleAnswerEn', 'sampleQuestionHi', 'sampleAnswerHi',
+          'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == chapterId && isValidId(data.id)
+        && data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 64 && isValidId(data.subjectId)
+        && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 50
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200
+        && data.titleHi is string && data.titleHi.size() >= 1 && data.titleHi.size() <= 200
+        && data.summaryEn is string && data.summaryEn.size() >= 1 && data.summaryEn.size() <= 3000
+        && data.summaryHi is string && data.summaryHi.size() >= 1 && data.summaryHi.size() <= 3000
+        && isValidBoardsList(data.boards)
+        && (!('pdfNoteUrl' in data) || (data.pdfNoteUrl is string && data.pdfNoteUrl.size() <= 500))
+        && (!('pdfNoteTitle' in data) || (data.pdfNoteTitle is string && data.pdfNoteTitle.size() <= 200))
+        && (!('diagramUrl' in data) || (data.diagramUrl is string && data.diagramUrl.size() <= 500))
+        && (!('diagramCaptionEn' in data) || (data.diagramCaptionEn is string && data.diagramCaptionEn.size() <= 300))
+        && (!('diagramCaptionHi' in data) || (data.diagramCaptionHi is string && data.diagramCaptionHi.size() <= 300))
+        && (!('sampleQuestionEn' in data) || (data.sampleQuestionEn is string && data.sampleQuestionEn.size() <= 1000))
+        && (!('sampleAnswerEn' in data) || (data.sampleAnswerEn is string && data.sampleAnswerEn.size() <= 3000))
+        && (!('sampleQuestionHi' in data) || (data.sampleQuestionHi is string && data.sampleQuestionHi.size() <= 1000))
+        && (!('sampleAnswerHi' in data) || (data.sampleAnswerHi is string && data.sampleAnswerHi.size() <= 3000))
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCmsQuiz(data, quizId) {
+      return data.keys().hasAll(['id', 'titleEn', 'titleHi', 'subjectId', 'board', 'durationMin', 'questions', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'titleEn', 'titleHi', 'subjectId', 'board', 'durationMin', 'questions', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == quizId && isValidId(data.id)
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200
+        && data.titleHi is string && data.titleHi.size() >= 1 && data.titleHi.size() <= 200
+        && data.subjectId is string && data.subjectId.size() >= 1 && data.subjectId.size() <= 64 && isValidId(data.subjectId)
+        && data.board is string && data.board.size() >= 1 && data.board.size() <= 40
+        && data.durationMin is int && data.durationMin >= 1 && data.durationMin <= 180
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 30 && data.questions[0] is map
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCmsBoardUpdate(data, boardId) {
+      return data.keys().hasAll(['id', 'boardCode', 'academicYear', 'titleEn', 'titleHi', 'notesEn', 'notesHi', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'boardCode', 'academicYear', 'titleEn', 'titleHi', 'notesEn', 'notesHi', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == boardId && isValidId(data.id)
+        && data.boardCode is string && data.boardCode.size() >= 1 && data.boardCode.size() <= 40
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20
+        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200
+        && data.titleHi is string && data.titleHi.size() >= 1 && data.titleHi.size() <= 200
+        && data.notesEn is string && data.notesEn.size() >= 1 && data.notesEn.size() <= 2000
+        && data.notesHi is string && data.notesHi.size() >= 1 && data.notesHi.size() <= 2000
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules (Ordered: Auth -> Static Validation -> Relational DB Checks) ---
+
+    // 1. User Profiles (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMedium', 'preferredBoard', 'updatedAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+
+      // 1a. Student Test Attempts (Immutable Scorecards + Master Gate)
+      match /testAttempts/{attemptId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+        allow create: if isVerified() && isValidId(userId) && isValidId(attemptId) && isOwner(userId)
+          && isValidTestAttempt(incoming(), userId)
+          && incoming().completedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+      }
+
+      // 1b. Student Chapter Progress & Bookmarks (Master Gate)
+      match /bookmarks/{bookmarkId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(bookmarkId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+        allow create: if isVerified() && isValidId(userId) && isValidId(bookmarkId) && isOwner(userId)
+          && isValidChapterProgress(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerified() && isValidId(userId) && isValidId(bookmarkId)
+          && isValidChapterProgress(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().subjectId == existing().subjectId
+          && incoming().chapterId == existing().chapterId
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'bookmarked', 'updatedAt'])) ||
+            isAdmin()
+          );
+        allow delete: if isVerified() && isValidId(userId) && isValidId(bookmarkId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // 2. CMS Subjects (Public Published Reads, Admin-Only Writes)
+    match /cms_subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isVerified() && isValidId(subjectId)
+        && isValidCmsSubject(incoming(), subjectId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(subjectId)
+        && isValidCmsSubject(incoming(), subjectId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nameEn', 'nameHi', 'descriptionEn', 'descriptionHi', 'accentColor', 'boards', 'isPublished', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerified() && isValidId(subjectId) && isAdmin();
+    }
+
+    // 3. CMS Chapters (Public Published Reads, Admin-Only Writes)
+    match /cms_chapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isVerified() && isValidId(chapterId)
+        && isValidCmsChapter(incoming(), chapterId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(chapterId)
+        && isValidCmsChapter(incoming(), chapterId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'subjectId', 'chapterNumber', 'titleEn', 'titleHi', 'summaryEn', 'summaryHi',
+          'boards', 'pdfNoteUrl', 'pdfNoteTitle', 'diagramUrl', 'diagramCaptionEn', 'diagramCaptionHi',
+          'sampleQuestionEn', 'sampleAnswerEn', 'sampleQuestionHi', 'sampleAnswerHi',
+          'isPublished', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerified() && isValidId(chapterId) && isAdmin();
+    }
+
+    // 4. CMS Quizzes (Public Published Reads, Admin-Only Writes)
+    match /cms_quizzes/{quizId} {
+      allow get: if isValidId(quizId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isVerified() && isValidId(quizId)
+        && isValidCmsQuiz(incoming(), quizId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(quizId)
+        && isValidCmsQuiz(incoming(), quizId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['titleEn', 'titleHi', 'subjectId', 'board', 'durationMin', 'questions', 'isPublished', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerified() && isValidId(quizId) && isAdmin();
+    }
+
+    // 5. CMS Board Updates (Public Published Reads, Admin-Only Writes)
+    match /cms_boards/{boardId} {
+      allow get: if isValidId(boardId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isVerified() && isValidId(boardId)
+        && isValidCmsBoardUpdate(incoming(), boardId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified() && isValidId(boardId)
+        && isValidCmsBoardUpdate(incoming(), boardId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['boardCode', 'academicYear', 'titleEn', 'titleHi', 'notesEn', 'notesHi', 'isPublished', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerified() && isValidId(boardId) && isAdmin();
+    }
+
+    // 6. Admins Registry (Trusted Role Source)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(adminId)
+        && isValidAdminRecord(incoming(), adminId)
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminId) && isAdmin();
+    }
+  }
+}

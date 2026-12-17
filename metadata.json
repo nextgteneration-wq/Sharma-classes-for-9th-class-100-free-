@@ -1,0 +1,6 @@
+{
+  "name": "Class 9 Complete Study – Smart Learning",
+  "description": "Comprehensive Class 9 educational platform for CBSE, NCERT, and State Board students in English and Hindi medium with complete chapter-wise study material, interactive diagrams, online tests, smart search, and scalable CMS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
