@@ -1,6 +1,8 @@
 import React from 'react';
-import { ArrowRight, Bookmark, CheckCircle2, LogOut, Trophy } from 'lucide-react';
+import { ArrowRight, Bookmark, CheckCircle2, LogOut, Printer, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BOARDS } from '../data/curriculumIndex';
+import { BrandLogo } from '../components/BrandLogo';
 
 interface StudentProgressPageProps {
   onOpenChapter: (chapterId: string) => void;
@@ -13,16 +15,19 @@ export const StudentProgressPage: React.FC<StudentProgressPageProps> = ({
 }) => {
   const {
     lang,
+    board,
     user,
     authError,
     signInWithGoogle,
     logout,
     subjects,
     chapters,
+    selectedSchool,
     testAttempts,
     chapterProgress,
   } = useApp();
 
+  const boardInfo = BOARDS.find((b) => b.code === board) || BOARDS[0];
   const completedChapters = chapters.filter((c) => chapterProgress[c.id]?.completed);
   const bookmarkedChapters = chapters.filter((c) => chapterProgress[c.id]?.bookmarked);
 
@@ -31,25 +36,49 @@ export const StudentProgressPage: React.FC<StudentProgressPageProps> = ({
       ? Math.round(testAttempts.reduce((acc, a) => acc + a.percentage, 0) / testAttempts.length)
       : 0;
 
+  const gradeInfo =
+    testAttempts.length === 0
+      ? { grade: '--', labelEn: 'No Tests Yet', labelHi: 'अभी कोई टेस्ट नहीं' }
+      : avgScore >= 90
+        ? { grade: 'A+', labelEn: 'Outstanding', labelHi: 'उत्कृष्ट' }
+        : avgScore >= 75
+          ? { grade: 'A', labelEn: 'Very Good', labelHi: 'अति उत्तम' }
+          : avgScore >= 60
+            ? { grade: 'B', labelEn: 'Good Progress', labelHi: 'अच्छी प्रगति' }
+            : { grade: 'C', labelEn: 'Keep Practicing', labelHi: 'अभ्यास जारी रखें' };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
       {/* Profile & Sync Header */}
       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold text-blue-700">
-            {user
-              ? lang === 'hi' ? 'क्लाउड सिंक सक्रिय (सभी डिवाइस पर सुरक्षित)' : 'Cloud Sync Active Across Devices'
-              : lang === 'hi' ? 'गेस्ट मोड (लोकल डिवाइस प्रगति)' : 'Guest Mode (Saved on This Device)'}
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
-            {user
-              ? user.displayName || user.email
-              : lang === 'hi' ? 'छात्र प्रगति एवं स्कोरकार्ड' : 'Student Progress & Scorecards'}
-          </h1>
-          {authError && <p className="text-xs text-red-600 mt-2">{authError}</p>}
+        <div className="flex items-start gap-4">
+          <BrandLogo size="lg" className="hidden sm:block" />
+          <div>
+            <p className="text-xs font-semibold text-blue-700">
+              {selectedSchool ? `${selectedSchool.name[lang]} · ` : ''}
+              {boardInfo.shortName[lang]} ·{' '}
+              {user
+                ? lang === 'hi' ? 'क्लाउड सिंक सक्रिय' : 'Cloud Sync Active'
+                : lang === 'hi' ? 'लोकल डिवाइस प्रगति' : 'Saved on This Device'}
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+              {user
+                ? `${user.displayName || user.email} — ${lang === 'hi' ? 'प्रगति रिपोर्ट कार्ड' : 'Progress Report Card'}`
+                : lang === 'hi' ? 'कक्षा 9 परीक्षा परिणाम एवं प्रगति रिपोर्ट' : 'Class 9 Exam Result & Progress Report'}
+            </h1>
+            {authError && <p className="text-xs text-red-600 mt-2">{authError}</p>}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 inline-flex items-center gap-2 min-h-[44px] whitespace-nowrap"
+          >
+            <Printer className="w-4 h-4" />
+            {lang === 'hi' ? 'रिपोर्ट कार्ड प्रिंट / PDF' : 'Print / Save Report PDF'}
+          </button>
           {user ? (
             <button
               type="button"
@@ -78,8 +107,13 @@ export const StudentProgressPage: React.FC<StudentProgressPageProps> = ({
           <p className="font-display text-3xl font-bold text-blue-700 tabular-nums mt-1">{testAttempts.length}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">{lang === 'hi' ? 'औसत स्कोर' : 'Average Score'}</p>
-          <p className="font-display text-3xl font-bold text-emerald-700 tabular-nums mt-1">{avgScore}%</p>
+          <p className="text-xs text-slate-500">{lang === 'hi' ? 'औसत स्कोर व ग्रेड' : 'Average Score & Grade'}</p>
+          <p className="font-display text-3xl font-bold text-emerald-700 tabular-nums mt-1">
+            {avgScore}%{' '}
+            <span className="text-base font-semibold text-slate-600">
+              ({gradeInfo.grade} · {lang === 'hi' ? gradeInfo.labelHi : gradeInfo.labelEn})
+            </span>
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <p className="text-xs text-slate-500">{lang === 'hi' ? 'पूर्ण किए गए अध्याय' : 'Chapters Completed'}</p>
@@ -95,22 +129,28 @@ export const StudentProgressPage: React.FC<StudentProgressPageProps> = ({
         </div>
       </div>
 
-      {/* Subject-wise Completion */}
+      {/* Subject-wise Completion & Exam Average */}
       <section className="space-y-4">
         <h2 className="font-display text-xl font-bold text-slate-900">
-          {lang === 'hi' ? 'विषयवार अध्ययन प्रगति' : 'Subject-wise Completion'}
+          {lang === 'hi' ? 'विषयवार अध्ययन प्रगति एवं टेस्ट प्रदर्शन' : 'Subject-wise Completion & Test Performance'}
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {subjects.map((subj) => {
             const subjCh = chapters.filter((c) => c.subjectId === subj.id);
             const done = subjCh.filter((c) => chapterProgress[c.id]?.completed).length;
             const pct = subjCh.length > 0 ? Math.round((done / subjCh.length) * 100) : 0;
+            const subjAttempts = testAttempts.filter((a) => a.subjectId === subj.id);
+            const subjAvg =
+              subjAttempts.length > 0
+                ? Math.round(subjAttempts.reduce((acc, a) => acc + a.percentage, 0) / subjAttempts.length)
+                : null;
             return (
               <div key={subj.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
                 <div className="flex justify-between text-sm font-semibold text-slate-800 tabular-nums">
                   <span>{subj.name[lang]}</span>
                   <span>
                     {done}/{subjCh.length} ({pct}%)
+                    {subjAvg !== null ? ` · ${lang === 'hi' ? 'औसत' : 'Avg'} ${subjAvg}%` : ''}
                   </span>
                 </div>
                 <div className="h-2 bg-slate-100 rounded-full overflow-hidden">

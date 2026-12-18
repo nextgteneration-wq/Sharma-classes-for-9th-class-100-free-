@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BrandLogo } from './BrandLogo';
 
 export type PageView =
   | 'home'
+  | 'books'
   | 'subject'
   | 'chapter'
   | 'sample-papers'
@@ -22,10 +24,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems: { id: PageView; labelEn: string; labelHi: string }[] = [
+    { id: 'books', labelEn: 'Schools & Books', labelHi: 'स्कूल व पुस्तकें' },
     { id: 'subject', labelEn: 'Subjects', labelHi: 'विषय' },
     { id: 'sample-papers', labelEn: 'Sample Papers', labelHi: 'सैंपल पेपर' },
     { id: 'tests', labelEn: 'Online Tests', labelHi: 'ऑनलाइन टेस्ट' },
-    { id: 'visuals', labelEn: 'Visual Lab', labelHi: 'चित्र व मॉडल' },
     { id: 'admin', labelEn: isAdmin ? 'Admin CMS' : 'Admin', labelHi: isAdmin ? 'एडमिन CMS' : 'एडमिन' },
   ];
 
@@ -38,13 +40,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200 print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text wordmark */}
+        {/* Zone 1: Brand emblem + single-line wordmark */}
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+          className="inline-flex items-center gap-2.5 font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
         >
-          Sharma Classes for Ninth Class
+          <BrandLogo size="sm" />
+          <span>Sharma Classes for Ninth Class</span>
         </button>
 
         {/* Zone 2: 5 concise single-line text nav links */}
@@ -129,6 +132,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => handleNav('visuals')}
+            className={`w-full text-left px-3 py-3 rounded-lg text-sm font-medium min-h-[44px] ${
+              currentPage === 'visuals' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {lang === 'hi' ? 'चित्र व मॉडल (Visual Lab)' : 'Visual Lab & Diagrams'}
+          </button>
           <button
             type="button"
             onClick={() => handleNav('progress')}

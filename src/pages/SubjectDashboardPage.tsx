@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Bookmark, CheckCircle2, ClipboardCheck, FileText } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ClipboardCheck, Download, FileText } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BOARDS } from '../data/curriculumIndex';
+import { downloadChapterStudyBooklet } from '../lib/studyPdfExport';
 
 interface SubjectDashboardPageProps {
   subjectId: string;
@@ -18,11 +19,25 @@ export const SubjectDashboardPage: React.FC<SubjectDashboardPageProps> = ({
   onStartSubjectTest,
   onOpenSamplePapers,
 }) => {
-  const { lang, board, subjects, chapters, chapterProgress, toggleChapterProgress } = useApp();
+  const {
+    lang,
+    board,
+    subjects,
+    chapters,
+    textbooks,
+    selectedSchool,
+    chapterProgress,
+    toggleChapterProgress,
+  } = useApp();
   const [disciplineFilter, setDisciplineFilter] = useState<string>('ALL');
+  const [bookFilterId, setBookFilterId] = useState<string>('ALL');
 
   const activeSubject = subjects.find((s) => s.id === subjectId) || subjects[0];
   const boardInfo = BOARDS.find((b) => b.code === board) || BOARDS[0];
+
+  const subjectBooks = useMemo(() => {
+    return textbooks.filter((b) => b.subjectId === activeSubject.id);
+  }, [textbooks, activeSubject.id]);
 
   const subjectChapters = useMemo(() => {
     return chapters
@@ -39,9 +54,19 @@ export const SubjectDashboardPage: React.FC<SubjectDashboardPageProps> = ({
   }, [subjectChapters]);
 
   const filteredChapters = useMemo(() => {
-    if (disciplineFilter === 'ALL') return subjectChapters;
-    return subjectChapters.filter((c) => c.subDiscipline === disciplineFilter);
-  }, [subjectChapters, disciplineFilter]);
+    let list = subjectChapters;
+    if (bookFilterId !== 'ALL') {
+      const selectedBook = subjectBooks.find((b) => b.id === bookFilterId);
+      if (selectedBook) {
+        const set = new Set(selectedBook.chapterIds);
+        list = list.filter((c) => set.has(c.id));
+      }
+    }
+    if (disciplineFilter !== 'ALL') {
+      list = list.filter((c) => c.subDiscipline === disciplineFilter);
+    }
+    return list;
+  }, [subjectChapters, subjectBooks, bookFilterId, disciplineFilter]);
 
   const completedCount = subjectChapters.filter((c) => chapterProgress[c.id]?.completed).length;
   const completionPct =
@@ -73,6 +98,7 @@ export const SubjectDashboardPage: React.FC<SubjectDashboardPageProps> = ({
               onClick={() => {
                 onSelectSubject(s.id);
                 setDisciplineFilter('ALL');
+                setBookFilterId('ALL');
               }}
               className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 s.id === activeSubject.id
@@ -136,6 +162,51 @@ export const SubjectDashboardPage: React.FC<SubjectDashboardPageProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Prescribed Textbooks Filter Strip */}
+        {subjectBooks.length > 0 && (
+          <div className="mt-6 space-y-2">
+            <p className="text-xs font-semibold text-slate-500 inline-flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-blue-700" />
+              {lang === 'hi'
+                ? 'पुस्तक के अनुसार अध्याय फ़िल्टर करें (NCERT / राज्य बोर्ड / संदर्भ पुस्तक):'
+                : 'Filter Chapters by Textbook (NCERT / State Board / Reference Guide):'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBookFilterId('ALL')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                  bookFilterId === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {lang === 'hi'
+                  ? `सभी पुस्तकें (${subjectChapters.length} अध्याय)`
+                  : `All Books (${subjectChapters.length} Chapters)`}
+              </button>
+              {subjectBooks.map((bk) => {
+                const isSchoolBook = selectedSchool?.prescribedBookIds.includes(bk.id);
+                return (
+                  <button
+                    key={bk.id}
+                    type="button"
+                    onClick={() => setBookFilterId(bk.id)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      bookFilterId === bk.id
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {bk.title[lang]}
+                    {isSchoolBook ? (lang === 'hi' ? ' · मेरा स्कूल' : ' · My School') : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Sub-discipline Filter Bar */}
         {disciplines.length > 1 && (
@@ -228,7 +299,25 @@ export const SubjectDashboardPage: React.FC<SubjectDashboardPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadChapterStudyBooklet({
+                          chapter: ch,
+                          subject: activeSubject,
+                          lang,
+                          boardLabel: boardInfo.name[lang],
+                          school: selectedSchool,
+                        })
+                      }
+                      aria-label={lang === 'hi' ? 'PDF नोट्स डाउनलोड करें' : 'Download PDF study notes'}
+                      title={lang === 'hi' ? 'PDF नोट्स डाउनलोड करें' : 'Download PDF study notes'}
+                      className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-300 min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => void toggleChapterProgress(activeSubject.id, ch.id, 'bookmarked')}

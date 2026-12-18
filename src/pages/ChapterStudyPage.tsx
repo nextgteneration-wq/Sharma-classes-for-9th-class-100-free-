@@ -4,11 +4,15 @@ import {
   Bookmark,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
+  Printer,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BOARDS } from '../data/curriculumIndex';
+import { downloadChapterStudyBooklet } from '../lib/studyPdfExport';
 import { ChapterVisualAid, MindMapDiagram } from '../components/InteractiveVisuals';
 import { SpeakButton } from '../components/SpeakButton';
 
@@ -25,18 +29,29 @@ export const ChapterStudyPage: React.FC<ChapterStudyPageProps> = ({
   onBackToSubject,
   onStartChapterTest,
 }) => {
-  const { lang, setLang, board, chapters, subjects, chapterProgress, toggleChapterProgress } = useApp();
+  const {
+    lang,
+    setLang,
+    board,
+    chapters,
+    subjects,
+    selectedSchool,
+    chapterProgress,
+    toggleChapterProgress,
+  } = useApp();
   const [activeTab, setActiveTab] = useState<StudyTab>('notes');
+  const [notesMode, setNotesMode] = useState<'long' | 'short'>('long');
   const [selectedMcqAnswers, setSelectedMcqAnswers] = useState<Record<string, number>>({});
   const [revealedBlanks, setRevealedBlanks] = useState<Record<number, boolean>>({});
   const [revealedTF, setRevealedTF] = useState<Record<number, boolean>>({});
 
   const chapter = chapters.find((c) => c.id === chapterId) || chapters[0];
   const subject = subjects.find((s) => s.id === chapter.subjectId) || subjects[0];
+  const boardInfo = BOARDS.find((b) => b.code === board) || BOARDS[0];
   const prog = chapterProgress[chapter.id];
 
   const tabs: { id: StudyTab; en: string; hi: string }[] = [
-    { id: 'notes', en: 'Notes & Mind Map', hi: 'नोट्स व माइंड मैप' },
+    { id: 'notes', en: 'Short & Long Notes', hi: 'शॉर्ट व लॉन्ग नोट्स' },
     { id: 'solutions', en: 'Step-by-Step Solutions', hi: 'चरणबद्ध अभ्यास हल' },
     { id: 'formulas', en: 'Formulas & Proofs', hi: 'सूत्र व प्रमेय' },
     { id: 'qa', en: 'VSA / SA / LA & PYQs', hi: 'महत्वपूर्ण प्रश्नोत्तर' },
@@ -93,13 +108,37 @@ export const ChapterStudyPage: React.FC<ChapterStudyPageProps> = ({
               <p className="text-sm text-slate-600 mt-2 leading-relaxed">{chapter.overview[lang]}</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
               <SpeakButton
                 id={`ch-overview-${chapter.id}`}
                 text={`${chapter.title[lang]}. ${chapter.overview[lang]}`}
                 lang={lang}
                 label={lang === 'hi' ? 'अध्याय सुनें' : 'Listen Chapter'}
               />
+              <button
+                type="button"
+                onClick={() =>
+                  downloadChapterStudyBooklet({
+                    chapter,
+                    subject,
+                    lang,
+                    boardLabel: boardInfo.name[lang],
+                    school: selectedSchool,
+                  })
+                }
+                className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 min-h-[44px] whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-blue-700" />
+                {lang === 'hi' ? 'PDF नोट्स डाउनलोड' : 'Download PDF Notes'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 min-h-[44px] whitespace-nowrap"
+              >
+                <Printer className="w-4 h-4" />
+                {lang === 'hi' ? 'प्रिंट' : 'Print'}
+              </button>
               <button
                 type="button"
                 onClick={() => void toggleChapterProgress(subject.id, chapter.id, 'bookmarked')}
@@ -143,10 +182,13 @@ export const ChapterStudyPage: React.FC<ChapterStudyPageProps> = ({
             </div>
           </div>
 
-          {/* Board Syllabus Identification Note */}
+          {/* Board & School Syllabus Identification Note */}
           <div className="mt-5 bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
             <span>
               <strong className="text-slate-900">
+                {selectedSchool
+                  ? `${selectedSchool.name[lang]} · `
+                  : ''}
                 {lang === 'hi' ? 'बोर्ड पाठ्यक्रम स्पष्टीकरण:' : `Syllabus Scope (${board.replace('_', ' ')}):`}
               </strong>{' '}
               {chapter.boardSpecificNote[lang]}
@@ -180,9 +222,47 @@ export const ChapterStudyPage: React.FC<ChapterStudyPageProps> = ({
 
       {/* Tab Body */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        {/* TAB 1: NOTES & MIND MAP */}
+        {/* TAB 1: SHORT NOTES & DETAILED LONG NOTES */}
         {activeTab === 'notes' && (
           <div className="space-y-8">
+            {/* Short Notes vs Long Notes Mode Switcher */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-4 print:hidden">
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  {lang === 'hi' ? 'अध्ययन नोट्स मोड चुनें' : 'Choose Study Notes Format'}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {lang === 'hi'
+                    ? 'परीक्षा से पहले त्वरित रिवीज़न के लिए शॉर्ट नोट्स या संपूर्ण व्याख्या के लिए विस्तृत लॉन्ग नोट्स चुनें।'
+                    : 'Switch between crisp 2-minute Short Revision Notes and Detailed Long Notes with complete explanations.'}
+                </p>
+              </div>
+              <div className="inline-flex p-1 bg-slate-200/80 rounded-xl shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setNotesMode('short')}
+                  className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    notesMode === 'short'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang === 'hi' ? 'शॉर्ट नोट्स (Quick Revision)' : 'Short Notes (Quick Revision)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotesMode('long')}
+                  className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    notesMode === 'long'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang === 'hi' ? 'विस्तृत लॉन्ग नोट्स' : 'Detailed Long Notes'}
+                </button>
+              </div>
+            </div>
+
             {/* CMS PDF Attachment if available */}
             {chapter.pdfNoteUrl && (
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -206,34 +286,124 @@ export const ChapterStudyPage: React.FC<ChapterStudyPageProps> = ({
               </div>
             )}
 
-            {/* Structured Chapter Notes */}
-            <div className="space-y-6">
-              {chapter.notes.map((sec, idx) => (
-                <section key={idx} className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                    <h2 className="font-display text-xl font-bold text-slate-900">
-                      {String(idx + 1).padStart(2, '0')}. {sec.heading[lang]}
-                    </h2>
+            {notesMode === 'short' ? (
+              /* SHORT REVISION NOTES VIEW */
+              <div className="space-y-6">
+                <section className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-emerald-700">
+                        {lang === 'hi' ? 'त्वरित परीक्षा रिवीज़न शीट' : 'Quick Exam Revision Sheet'}
+                      </p>
+                      <h2 className="font-display text-xl font-bold text-slate-900 mt-0.5">
+                        {lang === 'hi' ? 'अध्याय का सार (Short Notes)' : 'Chapter Key Takeaways (Short Notes)'}
+                      </h2>
+                    </div>
                     <SpeakButton
-                      id={`ch-note-${chapter.id}-${idx}`}
-                      text={`${sec.heading[lang]}. ${sec.points.map((p) => p[lang]).join('. ')}`}
+                      id={`ch-short-${chapter.id}`}
+                      text={`${chapter.title[lang]}. ${chapter.overview[lang]}. ${chapter.notes
+                        .map((s) => `${s.heading[lang]}: ${s.points[0]?.[lang] || ''}`)
+                        .join('. ')}`}
                       lang={lang}
                       compact
                     />
                   </div>
-                  <ul className="space-y-3 text-sm sm:text-base text-slate-700 leading-relaxed">
-                    {sec.points.map((pt, i) => (
-                      <li key={i} className="flex items-start gap-3">
-                        <span className="font-mono text-xs font-bold text-blue-700 mt-1 shrink-0">
-                          {i + 1}.
-                        </span>
-                        <span>{pt[lang]}</span>
-                      </li>
+
+                  <p className="text-sm sm:text-base text-slate-800 leading-relaxed">
+                    {chapter.overview[lang]}
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                    {chapter.notes.map((sec, idx) => (
+                      <div key={idx} className="bg-white border border-emerald-200/80 rounded-xl p-4 space-y-1.5">
+                        <h3 className="font-display text-sm font-bold text-slate-900">
+                          {idx + 1}. {sec.heading[lang]}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                          {sec.points[0]?.[lang]}
+                        </p>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </section>
-              ))}
-            </div>
+
+                {/* Quick Formula / Topic Snapshot */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                    <h3 className="font-display text-base font-bold text-slate-900">
+                      {lang === 'hi' ? 'पाठ के प्रमुख विषय (Key Topics)' : 'Must-Know Chapter Topics'}
+                    </h3>
+                    <ul className="space-y-2 text-sm text-slate-700">
+                      {chapter.topics.map((tp, i) => (
+                        <li key={i} className="flex items-start gap-2.5">
+                          <span className="font-mono text-xs font-bold text-blue-700 mt-0.5">{i + 1}.</span>
+                          <span>{tp[lang]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {chapter.formulas && chapter.formulas.length > 0 ? (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                      <h3 className="font-display text-base font-bold text-slate-900">
+                        {lang === 'hi' ? 'मुख्य सूत्र (Formula Snapshot)' : 'Formula Snapshot'}
+                      </h3>
+                      <div className="space-y-2">
+                        {chapter.formulas.slice(0, 4).map((f, i) => (
+                          <div key={i} className="text-xs sm:text-sm bg-blue-50/70 border border-blue-200 rounded-lg px-3 py-2">
+                            <span className="font-semibold text-slate-800">{f.label[lang]}: </span>
+                            <span className="font-mono font-bold text-blue-800">{f.expression}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                      <h3 className="font-display text-base font-bold text-slate-900">
+                        {lang === 'hi' ? 'परीक्षा हेतु महत्वपूर्ण टिप्स' : 'Exam Readiness Highlights'}
+                      </h3>
+                      <p className="text-sm text-slate-700 leading-relaxed">
+                        {chapter.boardSpecificNote[lang]}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {chapter.vsaQuestions.length + chapter.saQuestions.length + chapter.laQuestions.length}{' '}
+                        {lang === 'hi' ? 'महत्वपूर्ण प्रश्नोत्तर' : 'Important Q&A'} · {chapter.mcqs.length}{' '}
+                        {lang === 'hi' ? 'MCQ अभ्यास प्रश्न' : 'MCQ Questions'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* DETAILED LONG NOTES VIEW */
+              <div className="space-y-6">
+                {chapter.notes.map((sec, idx) => (
+                  <section key={idx} className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                      <h2 className="font-display text-xl font-bold text-slate-900">
+                        {String(idx + 1).padStart(2, '0')}. {sec.heading[lang]}
+                      </h2>
+                      <SpeakButton
+                        id={`ch-note-${chapter.id}-${idx}`}
+                        text={`${sec.heading[lang]}. ${sec.points.map((p) => p[lang]).join('. ')}`}
+                        lang={lang}
+                        compact
+                      />
+                    </div>
+                    <ul className="space-y-3 text-sm sm:text-base text-slate-700 leading-relaxed">
+                      {sec.points.map((pt, i) => (
+                        <li key={i} className="flex items-start gap-3">
+                          <span className="font-mono text-xs font-bold text-blue-700 mt-1 shrink-0">
+                            {i + 1}.
+                          </span>
+                          <span>{pt[lang]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
 
             {/* Important Definitions */}
             {chapter.definitions.length > 0 && (

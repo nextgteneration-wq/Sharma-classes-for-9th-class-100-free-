@@ -271,3 +271,31 @@ export interface SamplePaper {
   sections: SamplePaperSection[];
 }
 
+export type BookCategory = 'ncert' | 'state-board' | 'reference';
+
+export interface TextbookItem {
+  id: string;
+  subjectId: string;
+  title: BilingualText;
+  publisher: BilingualText;
+  category: BookCategory;
+  boards: BoardCode[];
+  chapterIds: string[];
+  accent: AccentColor;
+  description: BilingualText;
+  examFocusNote: BilingualText;
+}
+
+export interface SchoolProfile {
+  id: string;
+  name: BilingualText;
+  city: BilingualText;
+  board: BoardCode;
+  medium: Language | 'both';
+  schoolType: BilingualText;
+  prescribedBookIds: string[];
+  syllabusHighlight: BilingualText;
+  isCustom?: boolean;
+}
+
+

@@ -12,10 +12,12 @@ import { HINDI_SANSKRIT_CHAPTERS } from './chaptersHindiSanskritExtra';
 import { IT_AND_ADDITIONAL_CHAPTERS } from './chaptersItAndAdditionalExtra';
 import { CORE_SAMPLE_PAPERS } from './samplePapersCore';
 import { LANG_AND_TECH_SAMPLE_PAPERS } from './samplePapersLanguagesAndTech';
+import { CLASS9_TEXTBOOKS, INDIAN_SCHOOL_PROFILES } from './schoolsAndBooks';
 import { Chapter, MCQItem, OnlineTest, SamplePaper } from '../types/curriculum';
 
-export { BOARDS, DEFAULT_BOARD_UPDATES, SUBJECTS };
+export { BOARDS, DEFAULT_BOARD_UPDATES, SUBJECTS, CLASS9_TEXTBOOKS, INDIAN_SCHOOL_PROFILES };
 
+export const BRAND_LOGO_PATH = '/src/assets/images/sharma_classes_logo_1797572876618.jpg';
 export const HERO_IMAGE_PATH = '/src/assets/images/hero_smart_study_1797523685093.jpg';
 export const CELL_IMAGE_PATH = '/src/assets/images/diagram_plant_animal_cell_1797523687772.jpg';
 export const GEOMETRY_IMAGE_PATH = '/src/assets/images/diagram_geometry_solids_1797523687398.jpg';

@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar, PageView } from './components/Navbar';
 import { LanguageSpeakerTool } from './components/LanguageSpeakerTool';
+import { BrandLogo } from './components/BrandLogo';
 import { stopSpeech } from './lib/speech';
 import { HomePage } from './pages/HomePage';
 import { SubjectDashboardPage } from './pages/SubjectDashboardPage';
@@ -12,6 +13,7 @@ import { SamplePapersPage } from './pages/SamplePapersPage';
 import { VisualLabPage } from './pages/VisualLabPage';
 import { StudentProgressPage } from './pages/StudentProgressPage';
 import { AdminPanelPage } from './pages/AdminPanelPage';
+import { SchoolAndBooksPage } from './pages/SchoolAndBooksPage';
 
 const AppShell: React.FC = () => {
   const { lang, setLang, chapters } = useApp();
@@ -82,6 +84,14 @@ const AppShell: React.FC = () => {
           />
         )}
 
+        {page === 'books' && (
+          <SchoolAndBooksPage
+            onOpenChapter={openChapter}
+            onStartChapterTest={startChapterTest}
+            onOpenSubject={openSubject}
+          />
+        )}
+
         {page === 'subject' && (
           <SubjectDashboardPage
             subjectId={selectedSubjectId}
@@ -132,19 +142,25 @@ const AppShell: React.FC = () => {
 
       <footer className="bg-slate-50 border-t border-slate-200 mt-12 print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-500">
-          <div>
-            <p className="font-display font-bold text-sm text-slate-900">
-              Sharma Classes for Ninth Class
-            </p>
-            <p className="mt-1">
-              {lang === 'hi'
-                ? 'सीबीएसई, एनसीईआरटी व राज्य बोर्ड विद्यार्थियों के लिए संपूर्ण पाठ्यक्रम, हल सैंपल पेपर एवं ऑनलाइन टेस्ट।'
-                : 'Complete Class 9 study material, 2 solved sample papers per subject, and online tests for CBSE, NCERT & State Boards.'}
-            </p>
+          <div className="flex items-start gap-3.5">
+            <BrandLogo size="md" />
+            <div>
+              <p className="font-display font-bold text-sm text-slate-900">
+                Sharma Classes for Ninth Class
+              </p>
+              <p className="mt-1 max-w-xl">
+                {lang === 'hi'
+                  ? 'सीबीएसई, एनसीईआरटी व राज्य बोर्ड पाठ्यक्रम पर आधारित 100% मौलिक नोट्स, चरणबद्ध हल, सैंपल पेपर एवं ऑनलाइन टेस्ट। इसमें किसी भी निजी प्रकाशक की कॉपीराइट सामग्री स्कैन या कॉपी नहीं की गई है।'
+                  : '100% original, independently written notes, step-by-step solutions, solved sample papers, and online tests aligned with CBSE, NCERT & State Board syllabi. No copyrighted third-party textbook scans are reproduced.'}
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <button type="button" onClick={() => setPage('home')} className="hover:text-slate-900">
               {lang === 'hi' ? 'होम' : 'Home'}
+            </button>
+            <button type="button" onClick={() => setPage('books')} className="hover:text-slate-900">
+              {lang === 'hi' ? 'स्कूल व पुस्तकें' : 'Schools & Books'}
             </button>
             <button
               type="button"

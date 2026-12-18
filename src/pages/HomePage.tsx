@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Building2,
   Calculator,
   ClipboardCheck,
   FileText,
@@ -88,7 +89,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenSamplePaper,
   onNavigate,
 }) => {
-  const { lang, setLang, board, setBoard, subjects, chapters, tests, boardUpdates } = useApp();
+  const {
+    lang,
+    setLang,
+    board,
+    setBoard,
+    subjects,
+    chapters,
+    textbooks,
+    selectedSchool,
+    boardUpdates,
+  } = useApp();
   const activeBoardInfo = BOARDS.find((b) => b.code === board) || BOARDS[0];
 
   const handleSelectBoard = (b: BoardCode) => {
@@ -179,7 +190,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               />
             </div>
 
-            {/* Primary CTA + Secondary Link */}
+            {/* Primary CTA + Secondary Links */}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -191,11 +202,23 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => onNavigate('books')}
+                className="px-5 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap min-h-[44px]"
+              >
+                <Building2 className="w-4 h-4 text-blue-700" />
+                {selectedSchool
+                  ? selectedSchool.name[lang]
+                  : lang === 'hi'
+                    ? 'अपना स्कूल व पुस्तकें चुनें'
+                    : 'Select School & Books'}
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate('sample-papers')}
                 className="px-5 py-3 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 whitespace-nowrap min-h-[44px]"
               >
                 <FileText className="w-4 h-4" />
-                {lang === 'hi' ? 'हल सैंपल पेपर (2/विषय)' : 'Solved Sample Papers (2/Subj)'}
+                {lang === 'hi' ? 'हल सैंपल पेपर' : 'Solved Papers'}
               </button>
               <button
                 type="button"
@@ -223,23 +246,25 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* 4-Column Curriculum Coverage Strip (Full Width Below Hero) */}
         <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-4 border-t border-b border-slate-200 py-6">
           <div>
-            <p className="font-display text-2xl font-bold text-blue-700 tabular-nums">{subjects.length}</p>
+            <p className="font-display text-2xl font-bold text-blue-700 tabular-nums">{chapters.length}</p>
             <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              {lang === 'hi' ? 'प्रमुख एवं अतिरिक्त विषय' : 'Major & Elective Subjects'}
+              {lang === 'hi' ? 'अलग-अलग सिलेबस अध्याय' : 'Individual Syllabus Chapters'}
             </p>
           </div>
           <div>
             <p className="font-display text-2xl font-bold text-emerald-700 tabular-nums">
+              {textbooks.length}
+            </p>
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+              {lang === 'hi' ? 'NCERT, राज्य व संदर्भ पुस्तकें' : 'NCERT, Board & Reference Books'}
+            </p>
+          </div>
+          <div>
+            <p className="font-display text-2xl font-bold text-orange-600 tabular-nums">
               {SAMPLE_PAPERS.length}
             </p>
             <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
               {lang === 'hi' ? 'हल सैंपल पेपर (2 प्रति विषय)' : 'Solved Sample Papers (2 / Subject)'}
-            </p>
-          </div>
-          <div>
-            <p className="font-display text-2xl font-bold text-orange-600 tabular-nums">{tests.length}</p>
-            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              {lang === 'hi' ? 'अध्याय, विषय व मॉक टेस्ट' : 'Chapter, Subject & Mock Tests'}
             </p>
           </div>
           <div>
@@ -294,7 +319,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {getSubjectIcon(subj.id)}
                       </div>
                       <span className="text-xs font-medium text-slate-500 tabular-nums">
-                        {subjChapterCount} {lang === 'hi' ? 'मॉड्यूल' : subjChapterCount === 1 ? 'Module' : 'Modules'}
+                        {subjChapterCount} {lang === 'hi' ? 'अध्याय' : subjChapterCount === 1 ? 'Chapter' : 'Chapters'}
                       </span>
                     </div>
                     <h3 className="font-display text-lg font-bold text-slate-900">

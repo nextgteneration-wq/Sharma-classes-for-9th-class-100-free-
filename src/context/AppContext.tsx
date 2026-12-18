@@ -22,7 +22,9 @@ import {
 } from '../lib/firebase';
 import {
   BUILTIN_CHAPTERS,
+  CLASS9_TEXTBOOKS,
   DEFAULT_BOARD_UPDATES,
+  INDIAN_SCHOOL_PROFILES,
   SUBJECTS,
   buildDefaultTests,
 } from '../data/curriculumIndex';
@@ -34,9 +36,11 @@ import {
   Language,
   MCQItem,
   OnlineTest,
+  SchoolProfile,
   StudentChapterProgress,
   StudentTestAttempt,
   Subject,
+  TextbookItem,
 } from '../types/curriculum';
 
 interface AppContextValue {
@@ -52,6 +56,12 @@ interface AppContextValue {
   logout: () => Promise<void>;
   subjects: Subject[];
   chapters: Chapter[];
+  textbooks: TextbookItem[];
+  schools: SchoolProfile[];
+  selectedSchool: SchoolProfile | null;
+  selectSchool: (schoolId: string) => void;
+  clearSelectedSchool: () => void;
+  addCustomSchool: (school: Omit<SchoolProfile, 'id' | 'isCustom'>) => SchoolProfile;
   tests: OnlineTest[];
   boardUpdates: BoardSyllabusUpdate[];
   testAttempts: StudentTestAttempt[];
@@ -68,6 +78,8 @@ const LOCAL_ATTEMPTS_KEY = 'c9_smart_attempts_v1';
 const LOCAL_PROGRESS_KEY = 'c9_smart_progress_v1';
 const LOCAL_LANG_KEY = 'c9_smart_lang_v1';
 const LOCAL_BOARD_KEY = 'c9_smart_board_v1';
+const LOCAL_SCHOOL_ID_KEY = 'c9_smart_school_id_v1';
+const LOCAL_CUSTOM_SCHOOLS_KEY = 'c9_smart_custom_schools_v1';
 
 function sanitizeId(input: string): string {
   const cleaned = input.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
@@ -95,6 +107,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cmsQuizzes, setCmsQuizzes] = useState<OnlineTest[]>([]);
   const [cmsBoardUpdates, setCmsBoardUpdates] = useState<BoardSyllabusUpdate[]>([]);
   const [cmsLoading, setCmsLoading] = useState(false);
+
+  const [customSchools, setCustomSchools] = useState<SchoolProfile[]>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_CUSTOM_SCHOOLS_KEY);
+      return raw ? (JSON.parse(raw) as SchoolProfile[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(() => {
+    return localStorage.getItem(LOCAL_SCHOOL_ID_KEY);
+  });
 
   const [testAttempts, setTestAttempts] = useState<StudentTestAttempt[]>(() => {
     try {
@@ -540,6 +565,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return Array.from(map.values());
   }, [cmsChapters]);
 
+  const schools = useMemo(() => {
+    return [...customSchools, ...INDIAN_SCHOOL_PROFILES];
+  }, [customSchools]);
+
+  const selectedSchool = useMemo(() => {
+    if (!selectedSchoolId) return null;
+    return schools.find((s) => s.id === selectedSchoolId) || null;
+  }, [schools, selectedSchoolId]);
+
+  const selectSchool = useCallback(
+    (schoolId: string) => {
+      const found = schools.find((s) => s.id === schoolId);
+      if (!found) return;
+      setSelectedSchoolId(found.id);
+      localStorage.setItem(LOCAL_SCHOOL_ID_KEY, found.id);
+      setBoard(found.board);
+      if (found.medium === 'en' || found.medium === 'hi') {
+        setLang(found.medium);
+      }
+    },
+    [schools, setBoard, setLang]
+  );
+
+  const clearSelectedSchool = useCallback(() => {
+    setSelectedSchoolId(null);
+    localStorage.removeItem(LOCAL_SCHOOL_ID_KEY);
+  }, []);
+
+  const addCustomSchool = useCallback(
+    (input: Omit<SchoolProfile, 'id' | 'isCustom'>): SchoolProfile => {
+      const created: SchoolProfile = {
+        ...input,
+        id: sanitizeId(`custom_school_${Date.now()}`),
+        isCustom: true,
+      };
+      setCustomSchools((prev) => {
+        const next = [created, ...prev].slice(0, 20);
+        localStorage.setItem(LOCAL_CUSTOM_SCHOOLS_KEY, JSON.stringify(next));
+        return next;
+      });
+      setSelectedSchoolId(created.id);
+      localStorage.setItem(LOCAL_SCHOOL_ID_KEY, created.id);
+      setBoard(created.board);
+      if (created.medium === 'en' || created.medium === 'hi') {
+        setLang(created.medium);
+      }
+      return created;
+    },
+    [setBoard, setLang]
+  );
+
   const tests = useMemo(() => {
     const defaults = buildDefaultTests(chapters);
     return [...cmsQuizzes, ...defaults];
@@ -564,6 +640,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logout,
         subjects,
         chapters,
+        textbooks: CLASS9_TEXTBOOKS,
+        schools,
+        selectedSchool,
+        selectSchool,
+        clearSelectedSchool,
+        addCustomSchool,
         tests,
         boardUpdates,
         testAttempts,
